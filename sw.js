@@ -1,8 +1,8 @@
 /* Service worker : le carnet reste lisible sans réseau (le contenu reste chiffré dans le cache). */
-const VERSION = 'cf20bb7f9e';
+const VERSION = '1846b3c3b7';
 const SHELL = 'hk26-shell-' + VERSION;
-const TILES = 'hk26-tiles';
-const ASSETS = ["./","app.css?v=cf20bb7f9e","app.js?v=cf20bb7f9e","art.js?v=cf20bb7f9e","data.enc.json","fonts/sofia-sans-extra-condensed-latin-700-normal.woff2","fonts/sofia-sans-extra-condensed-latin-800-normal.woff2","fonts/sofia-sans-extra-condensed-latin-ext-700-normal.woff2","fonts/sofia-sans-extra-condensed-latin-ext-800-normal.woff2","fonts/sofia-sans-latin-400-normal.woff2","fonts/sofia-sans-latin-600-normal.woff2","fonts/sofia-sans-latin-700-normal.woff2","fonts/sofia-sans-latin-ext-400-normal.woff2","fonts/sofia-sans-latin-ext-600-normal.woff2","fonts/sofia-sans-latin-ext-700-normal.woff2","icons/apple-touch-icon.png","icons/favicon-32.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","index.html","manifest.webmanifest","vendor/leaflet/images/layers-2x.png","vendor/leaflet/images/layers.png","vendor/leaflet/images/marker-icon-2x.png","vendor/leaflet/images/marker-icon.png","vendor/leaflet/images/marker-shadow.png","vendor/leaflet/leaflet.css?v=cf20bb7f9e","vendor/leaflet/leaflet.js?v=cf20bb7f9e"];
+const TILES = 'hk26-osm';
+const ASSETS = ["./","app.css?v=1846b3c3b7","app.js?v=1846b3c3b7","art.js?v=1846b3c3b7","data.enc.json","fonts/sofia-sans-extra-condensed-latin-700-normal.woff2","fonts/sofia-sans-extra-condensed-latin-800-normal.woff2","fonts/sofia-sans-extra-condensed-latin-ext-700-normal.woff2","fonts/sofia-sans-extra-condensed-latin-ext-800-normal.woff2","fonts/sofia-sans-latin-400-normal.woff2","fonts/sofia-sans-latin-600-normal.woff2","fonts/sofia-sans-latin-700-normal.woff2","fonts/sofia-sans-latin-ext-400-normal.woff2","fonts/sofia-sans-latin-ext-600-normal.woff2","fonts/sofia-sans-latin-ext-700-normal.woff2","icons/apple-touch-icon.png","icons/favicon-32.png","icons/icon-192.png","icons/icon-512.png","icons/icon-maskable-512.png","index.html","land.json","manifest.webmanifest","vendor/leaflet/images/layers-2x.png","vendor/leaflet/images/layers.png","vendor/leaflet/images/marker-icon-2x.png","vendor/leaflet/images/marker-icon.png","vendor/leaflet/images/marker-shadow.png","vendor/leaflet/leaflet.css?v=1846b3c3b7","vendor/leaflet/leaflet.js?v=1846b3c3b7"];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -17,11 +17,11 @@ async function trimTiles(max){
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith('basemaps.cartocdn.com')) {
+  if (url.hostname === 'tile.openstreetmap.org') {
     e.respondWith(caches.open(TILES).then(async c => {
       const hit = await c.match(req);
       if (hit) return hit;
-      try { const res = await fetch(req); if (res.ok || res.type === 'opaque') { c.put(req, res.clone()); trimTiles(1500); } return res; }
+      try { const res = await fetch(req); if (res.ok) { c.put(req, res.clone()); trimTiles(1500); } return res; }
       catch (err) { return new Response('', {status: 504}); }
     }));
     return;

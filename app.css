@@ -211,7 +211,11 @@ main{padding:0 0 calc(var(--nav-h) + var(--safe-b) + 24px)}
 /* ---------- Carte ---------- */
 .mapview{position:fixed;top:calc(var(--top-h) + var(--safe-t));left:0;right:0;bottom:calc(var(--nav-h) + var(--safe-b));display:flex;flex-direction:column}
 .mapview .filters{margin:0;padding:10px 12px;background:var(--paper);border-bottom:1px solid var(--line)}
-#map{flex:1;background:#DDE8E3}
+#map{flex:1;background:#D6EAE2}
+.dlabel{font:700 12px/18px var(--sans);color:#5D7A70;text-align:center;white-space:nowrap;text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+.dlabel.water{font-style:italic;font-weight:600;color:#4E8C77;text-shadow:none}
+.map-tools button[aria-pressed=false] svg{color:var(--muted)}
+.map-tools button[aria-pressed=true]{box-shadow:0 0 0 2px var(--jade),0 4px 14px rgba(0,0,0,.18)}
 .map-tools{position:absolute;right:12px;bottom:18px;z-index:500;display:flex;flex-direction:column;gap:8px}
 .map-tools button{width:46px;height:46px;border-radius:50%;border:0;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.18);display:grid;place-items:center}
 .map-tools svg{width:22px;height:22px;color:var(--jade)}

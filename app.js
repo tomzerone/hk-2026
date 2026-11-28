@@ -173,7 +173,7 @@ function route(){
   const mark = (sel, key) => document.querySelectorAll(sel).forEach(a => { if (a.dataset.r === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   mark('#tabbar a', tabR); mark('#sidenav a', VIEWS[r] ? r : 'accueil');
   $('#top-title').textContent = TITLES[r] || 'Hong Kong 2026';
-  if (r !== 'carte' && MAP){ MAP.remove(); MAP = null; }
+  if (MAP){ MAP.remove(); MAP = null; streetLayer = null; labelLayer = null; markers = []; }
   closeSheet(true);
   view.innerHTML = fn(arg) || '';
   if (AFTER[r]) AFTER[r](arg);
@@ -360,21 +360,68 @@ VIEWS.carte = () => {
   return `<div class="mapview">
     <div class="filters" role="toolbar" aria-label="Filtrer la carte">${MAP_FILTERS.map(([k,l]) => `<button class="chip" type="button" data-mapf="${k}" aria-pressed="${f===k}">${k!=='tout'?`<span class="sw" style="background:${CATS[k].color}"></span>`:''}${l}</button>`).join('')}</div>
     <div id="map" role="application" aria-label="Carte interactive"></div>
-    <div class="map-tools"><button type="button" id="m-home" aria-label="Centrer sur le logement">${ico('home')}</button><button type="button" id="m-loc" aria-label="Me localiser">${ico('target')}</button></div>
-    <div class="map-note">Certaines positions sont approximatives.</div>
+    <div class="map-tools"><button type="button" id="m-streets" aria-pressed="${store.get('streets', true)}" aria-label="Afficher ou masquer les rues">${ico('map')}</button><button type="button" id="m-home" aria-label="Centrer sur le logement">${ico('home')}</button><button type="button" id="m-loc" aria-label="Me localiser">${ico('target')}</button></div>
+    <div class="map-note hidden" id="map-note" role="status"></div>
   </div>`;
 };
-AFTER.carte = () => {
-  if (!window.L){ $('#map').innerHTML = '<p class="empty" style="padding:20px">La carte nécessite une connexion la première fois.</p>'; return; }
-  MAP = L.map('map', {zoomControl:false, attributionControl:true}).setView([PL.home.lat, PL.home.lng], 14);
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const DISTRICTS = [
+  ['Mong Kok', 22.3193, 114.1694], ['Yau Ma Tei', 22.3127, 114.1706], ['Jordan', 22.3049, 114.1722], ['Tsim Sha Tsui', 22.2976, 114.1722],
+  ['Sham Shui Po', 22.3307, 114.1622], ['Kowloon City', 22.3282, 114.1915], ['Wong Tai Sin', 22.3417, 114.1934], ['West Kowloon', 22.3030, 114.1600],
+  ['Central', 22.2819, 114.1580], ['Sheung Wan', 22.2864, 114.1508], ['Admiralty', 22.2790, 114.1650], ['Wan Chai', 22.2773, 114.1729],
+  ['Causeway Bay', 22.2803, 114.1838], ['Happy Valley', 22.2690, 114.1830], ['The Peak', 22.2705, 114.1500], ['Tung Chung', 22.2890, 113.9419],
+  ['Ngong Ping', 22.2560, 113.9010], ['Lantau', 22.2600, 113.9600], ['Victoria Harbour', 22.2900, 114.1650, 'water']
+];
+let streetLayer = null, labelLayer = null;
+async function streetsReachable(){
+  const c = store.get('osmok', null);
+  if (c && Date.now() - c.ts < 3 * 3600e3) return c.ok;
+  if (!navigator.onLine) return false;
+  try {
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000);
+    const r = await fetch('https://tile.openstreetmap.org/12/3347/1787.png', {mode:'cors', cache:'no-store', signal:ctl.signal});
+    const ok = r.ok && /^image\//.test(r.headers.get('content-type') || '');
+    store.set('osmok', {ts:Date.now(), ok}); return ok;
+  } catch(e){ return false; }
+}
+function mapNote(t){ const n = $('#map-note'); if (!n) return; n.textContent = t || ''; n.classList.toggle('hidden', !t); }
+async function setStreets(on){
+  store.set('streets', on);
+  const b = $('#m-streets'); if (b) b.setAttribute('aria-pressed', String(on));
+  if (!MAP) return;
+  if (!on){ if (streetLayer){ streetLayer.remove(); streetLayer = null; } if (labelLayer && !MAP.hasLayer(labelLayer)) labelLayer.addTo(MAP); mapNote('Carte simplifiée : côtes et quartiers seulement.'); return; }
+  if (!(await streetsReachable())){ mapNote('Rues indisponibles pour le moment (hors connexion ?) : carte simplifiée.'); return; }
+  if (!MAP || streetLayer) return;
+  let loaded = 0, errors = 0;
+  streetLayer = L.tileLayer(OSM_TILES, {maxZoom:19, crossOrigin:true, attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'})
+    .on('tileload', () => { loaded++; })
+    .on('tileerror', () => { errors++; if (errors > 8 && !loaded && streetLayer){ streetLayer.remove(); streetLayer = null; store.set('osmok', {ts:Date.now(), ok:false}); if (labelLayer) labelLayer.addTo(MAP); mapNote('Rues indisponibles pour le moment : carte simplifiée.'); } })
+    .addTo(MAP);
+  streetLayer.bringToBack();
+  if (labelLayer) labelLayer.remove();
+  mapNote('');
+}
+AFTER.carte = async () => {
+  if (!window.L){ $('#map').innerHTML = '<p class="empty" style="padding:20px">La carte n\'a pas pu se charger. Rechargez la page une fois connecté.</p>'; return; }
+  MAP = L.map('map', {zoomControl:false, attributionControl:true}).setView([PL.home.lat, PL.home.lng], 15);
   L.control.zoom({position:'topleft'}).addTo(MAP);
   MAP.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    maxZoom:19, subdomains:'abcd', attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(MAP);
+  MAP.attributionControl.addAttribution('Côtes simplifiées d\'après GSHHG et © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
+  try {
+    const land = await (await fetch('land.json')).json();
+    if (MAP){
+      MAP.createPane('land'); MAP.getPane('land').style.zIndex = 150;   // sous les tuiles de rues (200)
+      L.geoJSON(land, {interactive:false, pane:'land', renderer:L.svg({pane:'land'}), style:{color:'#9DC4B5', weight:1, fillColor:'#FFFFFF', fillOpacity:1}}).addTo(MAP);
+    }
+  } catch(e){}
+  if (!MAP) return;
+  labelLayer = L.layerGroup(DISTRICTS.map(([t, lat, lng, k]) => L.marker([lat, lng], {interactive:false, keyboard:false, icon:L.divIcon({className:'dlabel' + (k ? ' water' : ''), html:esc(t), iconSize:[120, 18], iconAnchor:[60, 9]})})));
+  labelLayer.addTo(MAP);
   drawMarkers(store.get('mapf','tout'));
   $('#m-home').onclick = () => MAP.setView([PL.home.lat, PL.home.lng], 16);
   $('#m-loc').onclick = locate;
+  $('#m-streets').onclick = () => setStreets(!store.get('streets', true));
+  setStreets(store.get('streets', true));
 };
 function drawMarkers(f){
   markers.forEach(m => m.remove()); markers = [];
@@ -611,7 +658,7 @@ VIEWS.sources = () => `<div class="wrap"><h2 class="h-sec">Sources</h2>
     <li>${badge('A')}<span>opinion, conseil ou estimation calculée</span></li>
     <li>${badge('V')}<span>non confirmé : à contrôler avant de compter dessus</span></li></ul></div>
   <ul class="src-list">${D.sources.map(s => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`).join('')}</ul>
-  <p class="foot">Illustrations originales. Fond de carte © OpenStreetMap, © CARTO. Polices Sofia Sans (SIL OFL). Aucune photo : les boutons « Photos » ouvrent Google Maps.</p></div>`;
+  <p class="foot">Illustrations originales. Rues © contributeurs OpenStreetMap (ODbL) ; côtes simplifiées d'après GSHHG et OpenStreetMap. Carte : Leaflet. Polices Sofia Sans (SIL OFL). Aucune photo : les boutons « Photos et avis » ouvrent Google Maps.</p></div>`;
 
 /* ---------------- Fiche lieu ---------------- */
 function openPlace(id){
